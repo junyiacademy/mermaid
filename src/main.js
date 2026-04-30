@@ -1,11 +1,13 @@
 import { renderMermaidSVG, renderMermaidASCII, THEMES } from 'beautiful-mermaid'
 import { deflate, inflate } from 'pako'
+import { containsViewerMetadata, createGitHubMarkdown, getRenderableSource, injectAnnotations } from './source.js'
 
 const editor = document.getElementById('editor')
 const preview = document.getElementById('preview')
 const errorEl = document.getElementById('error')
 const themeSelect = document.getElementById('theme-select')
 const shareBtn = document.getElementById('share-btn')
+const copyGithubBtn = document.getElementById('copy-github-btn')
 const renderModeBtn = document.getElementById('render-mode-btn')
 const downloadSvgBtn = document.getElementById('download-svg-btn')
 const copyAsciiBtn = document.getElementById('copy-ascii-btn')
@@ -127,46 +129,6 @@ themeNames.forEach(name => {
   themeSelect.appendChild(opt)
 })
 themeSelect.value = currentThemeName
-
-// --- Notes extraction ---
-
-function extractNotes(code) {
-  const notesRegex = /^%% @notes\s*\n([\s\S]*?)\n%% @end-notes\s*\n?/m
-  const match = code.match(notesRegex)
-  if (!match) return { diagramCode: code, notes: null }
-  const rawNotes = match[1]
-    .split('\n')
-    .map(line => line.replace(/^%% ?/, ''))
-    .join('\n')
-    .trim()
-  const diagramCode = code.replace(notesRegex, '').trim()
-  return { diagramCode, notes: rawNotes }
-}
-
-// --- Annotation extraction / injection ---
-
-function extractAnnotations(code) {
-  const annotations = new Map()
-  const regex = /^%% @ann (\S+): (.+)$/gm
-  let match
-  while ((match = regex.exec(code)) !== null) {
-    annotations.set(match[1], match[2])
-  }
-  const cleanCode = code.replace(/^%% @ann \S+: .+\n?/gm, '').replace(/^\n+/, '')
-  return { annotations, cleanCode }
-}
-
-function injectAnnotations(code, annotations) {
-  // Strip existing annotation lines
-  let cleaned = code.replace(/^%% @ann \S+: .+\n?/gm, '').replace(/^\n+/, '')
-  if (annotations.size === 0) return cleaned
-  // Prepend annotation lines
-  const lines = []
-  for (const [nodeId, text] of annotations) {
-    lines.push(`%% @ann ${nodeId}: ${text}`)
-  }
-  return lines.join('\n') + '\n' + cleaned
-}
 
 function applyAnnotationBadges(annotations) {
   const svg = preview.querySelector('svg')
@@ -346,53 +308,131 @@ function displayNotes(notes) {
   notesContent.innerHTML = renderMarkdown(notes)
 }
 
+function setButtonCopied(button, label) {
+  button.textContent = 'Copied!'
+  button.classList.add('copied')
+  setTimeout(() => {
+    button.textContent = label
+    button.classList.remove('copied')
+  }, 2000)
+}
+
+function writeClipboard(text, button, label) {
+  return navigator.clipboard.writeText(text).then(() => {
+    setButtonCopied(button, label)
+  })
+}
+
+function makeCopyButton(label, getText) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = label
+  button.addEventListener('click', () => {
+    writeClipboard(getText(), button, label)
+  })
+  return button
+}
+
+function showError({ title, message, source, originalSource }) {
+  const titleEl = document.createElement('div')
+  titleEl.className = 'error-title'
+  titleEl.textContent = title
+
+  const messageEl = document.createElement('pre')
+  messageEl.className = 'error-message'
+  messageEl.textContent = message
+
+  const actions = document.createElement('div')
+  actions.className = 'error-actions'
+  actions.append(
+    makeCopyButton('Copy Source', () => originalSource ?? editor.value),
+    makeCopyButton('Copy Diagram Source', () => source ?? ''),
+    makeCopyButton('Copy GitHub Markdown', () => createGitHubMarkdown(originalSource ?? editor.value)),
+  )
+
+  errorEl.replaceChildren(titleEl, messageEl, actions)
+
+  if (source != null) {
+    const sourceEl = document.createElement('pre')
+    sourceEl.className = 'error-source'
+    sourceEl.textContent = source
+    errorEl.appendChild(sourceEl)
+  }
+
+  errorEl.hidden = false
+}
+
+function clearError() {
+  errorEl.replaceChildren()
+  errorEl.hidden = true
+}
+
+function getRenderFailureMessage(err, hasViewerMetadata) {
+  const details = err.message || String(err)
+  const metadataContext = hasViewerMetadata
+    ? 'Viewer notes/annotations were decoded and stripped before render. The diagram-only source that failed is shown below.'
+    : 'The source decoded successfully, but Mermaid could not render it.'
+  return `${metadataContext}\n\n${details}`
+}
+
+function validateShareSource(code) {
+  const source = getRenderableSource(code)
+  const theme = THEMES[currentThemeName]
+  renderMermaidSVG(source.diagramCode, { ...theme, transparent: true })
+  return source
+}
+
 // --- Rendering ---
 // Note: renderMermaidSVG returns structured SVG from parsed Mermaid AST,
 // not raw user input. The library handles sanitization internally.
 
 function render() {
-  const code = editor.value.trim()
+  const rawCode = editor.value
+  const code = rawCode.trim()
   if (!code) {
     preview.replaceChildren()
-    errorEl.hidden = true
+    clearError()
     displayNotes(null)
     return
   }
 
-  const { diagramCode: codeAfterNotes, notes } = extractNotes(code)
-  displayNotes(notes)
-
-  const { annotations, cleanCode } = extractAnnotations(codeAfterNotes)
+  const source = getRenderableSource(code)
+  displayNotes(source.notes)
+  const { annotations, diagramCode } = source
   currentAnnotations = annotations
 
   try {
     if (renderMode === 'ascii') {
-      const ascii = renderMermaidASCII(cleanCode, { colorMode: 'none' })
+      const ascii = renderMermaidASCII(diagramCode, { colorMode: 'none' })
       const pre = document.createElement('pre')
       pre.className = 'ascii-output'
       pre.textContent = ascii
       preview.replaceChildren(pre)
-      errorEl.hidden = true
+      clearError()
       centerDiagram()
     } else {
       const theme = THEMES[currentThemeName]
-      const svg = renderMermaidSVG(cleanCode, { ...theme, transparent: true })
+      const svg = renderMermaidSVG(diagramCode, { ...theme, transparent: true })
       // Safe: renderMermaidSVG returns structured SVG from parsed Mermaid AST,
       // not raw user input. The library handles sanitization internally.
       const container = document.createElement('div')
       container.innerHTML = svg
       preview.replaceChildren(...container.childNodes)
-      errorEl.hidden = true
+      clearError()
       centerDiagram()
       applyAnnotationBadges(annotations)
     }
   } catch (err) {
     preview.replaceChildren()
-    const msg = renderMode === 'ascii'
+    const message = renderMode === 'ascii'
       ? 'ASCII rendering failed — diagram may be too complex. Try SVG mode.'
-      : (err.message || String(err))
-    errorEl.textContent = msg
-    errorEl.hidden = false
+      : getRenderFailureMessage(err, containsViewerMetadata(rawCode))
+    showError({
+      title: renderMode === 'ascii' ? 'ASCII render failed' : 'Mermaid render failed',
+      message,
+      source: diagramCode,
+      originalSource: rawCode,
+    })
   }
 }
 
@@ -435,14 +475,7 @@ downloadSvgBtn.addEventListener('click', () => {
 copyAsciiBtn.addEventListener('click', () => {
   const pre = preview.querySelector('.ascii-output')
   if (!pre) return
-  navigator.clipboard.writeText(pre.textContent).then(() => {
-    copyAsciiBtn.textContent = 'Copied!'
-    copyAsciiBtn.classList.add('copied')
-    setTimeout(() => {
-      copyAsciiBtn.textContent = 'Copy ASCII'
-      copyAsciiBtn.classList.remove('copied')
-    }, 2000)
-  })
+  writeClipboard(pre.textContent, copyAsciiBtn, 'Copy ASCII')
 })
 
 themeSelect.addEventListener('change', () => {
@@ -453,15 +486,27 @@ themeSelect.addEventListener('change', () => {
 })
 
 shareBtn.addEventListener('click', () => {
+  try {
+    validateShareSource(editor.value)
+  } catch (err) {
+    const source = getRenderableSource(editor.value)
+    preview.replaceChildren()
+    displayNotes(source.notes)
+    currentAnnotations = source.annotations
+    showError({
+      title: 'Share link not copied',
+      message: getRenderFailureMessage(err, containsViewerMetadata(editor.value)),
+      source: source.diagramCode,
+      originalSource: editor.value,
+    })
+    return
+  }
   updateHash(editor.value, currentThemeName)
-  navigator.clipboard.writeText(window.location.href).then(() => {
-    shareBtn.textContent = 'Copied!'
-    shareBtn.classList.add('copied')
-    setTimeout(() => {
-      shareBtn.textContent = 'Copy Share Link'
-      shareBtn.classList.remove('copied')
-    }, 2000)
-  })
+  writeClipboard(window.location.href, shareBtn, 'Copy Share Link')
+})
+
+copyGithubBtn.addEventListener('click', () => {
+  writeClipboard(createGitHubMarkdown(editor.value), copyGithubBtn, 'Copy GitHub Markdown')
 })
 
 // Handle browser back/forward
@@ -470,11 +515,17 @@ window.addEventListener('hashchange', () => {
   if (state.error) {
     editor.value = ''
     preview.replaceChildren()
-    errorEl.textContent = state.error
-    errorEl.hidden = false
+    displayNotes(null)
+    currentAnnotations = new Map()
+    showError({
+      title: 'URL hash decode failed',
+      message: state.error,
+      source: null,
+      originalSource: '',
+    })
   } else if (state.code) {
     editor.value = state.code
-    errorEl.hidden = true
+    clearError()
     if (state.theme && THEMES[state.theme]) {
       currentThemeName = state.theme
       themeSelect.value = currentThemeName
@@ -803,8 +854,14 @@ previewPane.addEventListener('touchend', (e) => {
 const state = loadFromHash()
 if (state.error) {
   editor.value = ''
-  errorEl.textContent = state.error
-  errorEl.hidden = false
+  displayNotes(null)
+  currentAnnotations = new Map()
+  showError({
+    title: 'URL hash decode failed',
+    message: state.error,
+    source: null,
+    originalSource: '',
+  })
 } else if (state.code) {
   editor.value = state.code
   if (state.theme && THEMES[state.theme]) {

@@ -201,6 +201,10 @@ main {
   max-height: 50%;
 }
 
+.notes-panel[hidden] {
+  display: none;
+}
+
 .notes-edge {
   height: 28px;
   flex-shrink: 0;
@@ -345,10 +349,63 @@ textarea::placeholder {
 
 .error {
   color: #f7768e;
-  font-family: monospace;
   font-size: 13px;
-  white-space: pre-wrap;
   padding: 20px;
+  max-width: min(820px, calc(100% - 40px));
+  max-height: calc(100% - 40px);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  right: 20px;
+  z-index: 5;
+}
+
+.error[hidden] {
+  display: none;
+}
+
+.error-title {
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.error-message,
+.error-source {
+  font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+.error-message {
+  margin: 0 0 12px;
+}
+
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.error-actions button {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+}
+
+.error-source {
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin: 0;
+  padding: 12px;
 }
 
 .copied {

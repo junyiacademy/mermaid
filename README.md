@@ -11,6 +11,8 @@ A live Mermaid diagram editor and viewer powered by [beautiful-mermaid](https://
 - **Infinite canvas** — drag to pan, scroll wheel to zoom (cursor-anchored)
 - 15 themes from beautiful-mermaid with adaptive light/dark UI
 - URL-based sharing — diagram is compressed and encoded in the URL hash
+- Share links are validated before copying so parser errors are shown before a broken link is shared
+- GitHub-compatible Markdown export — copy notes as Markdown plus a metadata-free Mermaid fenced block
 - **Node annotations** — click any node to add a short comment; annotations persist in shared URLs
 - **Notes panel** — embed text notes alongside diagrams using Mermaid comments
 - Resizable and collapsible editor pane
