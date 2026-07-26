@@ -1,5 +1,6 @@
 import { renderMermaidSVG, renderMermaidASCII, THEMES } from 'beautiful-mermaid'
-import { deflate, inflate } from 'pako'
+import { parseDiagramSource, updateDiagramAnnotation } from './diagram-source.js'
+import { parseShareHash, serializeShareHash } from './share-state.js'
 
 const editor = document.getElementById('editor')
 const preview = document.getElementById('preview')
@@ -53,68 +54,6 @@ const DEFAULT_DIAGRAM = `graph TD
     B -->|No| D[End]
     C --> D`
 
-// --- URL encoding/decoding ---
-
-function encode(text) {
-  const compressed = deflate(new TextEncoder().encode(text))
-  return btoa(String.fromCharCode(...compressed))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '')
-}
-
-function decodeBase64Url(encoded) {
-  const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/')
-  const binary = atob(base64)
-  return Uint8Array.from(binary, c => c.charCodeAt(0))
-}
-
-function decode(encoded) {
-  const bytes = decodeBase64Url(encoded)
-
-  // Try pako inflate (zlib format — our default encoding)
-  try {
-    return new TextDecoder().decode(inflate(bytes))
-  } catch { /* not zlib */ }
-
-  // Try plain base64 (no compression)
-  const text = new TextDecoder().decode(bytes)
-  if (/^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|xychart)/m.test(text)) {
-    return text
-  }
-
-  // Try decoding as URI-encoded plain text
-  try {
-    const decoded = decodeURIComponent(text)
-    if (/^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|xychart)/m.test(decoded)) {
-      return decoded
-    }
-  } catch { /* not URI-encoded */ }
-
-  throw new Error('Unable to decode diagram from URL. The link may use an unsupported encoding format.')
-}
-
-function loadFromHash() {
-  const hash = window.location.hash.slice(1)
-  if (!hash) return { code: null, theme: null, error: null }
-  try {
-    const params = new URLSearchParams(hash)
-    const theme = params.get('t') || null
-    const encoded = params.get('c')
-    if (!encoded) return { code: null, theme, error: null }
-    return { code: decode(encoded), theme, error: null }
-  } catch (err) {
-    return { code: null, theme: null, error: err.message }
-  }
-}
-
-function updateHash(code, themeName) {
-  const params = new URLSearchParams()
-  params.set('c', encode(code))
-  if (themeName !== DEFAULT_THEME) params.set('t', themeName)
-  window.location.hash = params.toString()
-}
-
 // --- Theme setup ---
 
 let currentThemeName = DEFAULT_THEME
@@ -128,44 +67,21 @@ themeNames.forEach(name => {
 })
 themeSelect.value = currentThemeName
 
-// --- Notes extraction ---
+// --- Shared URL state ---
 
-function extractNotes(code) {
-  const notesRegex = /^%% @notes\s*\n([\s\S]*?)\n%% @end-notes\s*\n?/m
-  const match = code.match(notesRegex)
-  if (!match) return { diagramCode: code, notes: null }
-  const rawNotes = match[1]
-    .split('\n')
-    .map(line => line.replace(/^%% ?/, ''))
-    .join('\n')
-    .trim()
-  const diagramCode = code.replace(notesRegex, '').trim()
-  return { diagramCode, notes: rawNotes }
+const SHARE_STATE_DEFAULTS = {
+  defaultCode: DEFAULT_DIAGRAM,
+  defaultTheme: DEFAULT_THEME,
+  supportedThemes: new Set(themeNames),
 }
 
-// --- Annotation extraction / injection ---
-
-function extractAnnotations(code) {
-  const annotations = new Map()
-  const regex = /^%% @ann (\S+): (.+)$/gm
-  let match
-  while ((match = regex.exec(code)) !== null) {
-    annotations.set(match[1], match[2])
-  }
-  const cleanCode = code.replace(/^%% @ann \S+: .+\n?/gm, '').replace(/^\n+/, '')
-  return { annotations, cleanCode }
+function readShareState() {
+  return parseShareHash(window.location.hash, SHARE_STATE_DEFAULTS)
 }
 
-function injectAnnotations(code, annotations) {
-  // Strip existing annotation lines
-  let cleaned = code.replace(/^%% @ann \S+: .+\n?/gm, '').replace(/^\n+/, '')
-  if (annotations.size === 0) return cleaned
-  // Prepend annotation lines
-  const lines = []
-  for (const [nodeId, text] of annotations) {
-    lines.push(`%% @ann ${nodeId}: ${text}`)
-  }
-  return lines.join('\n') + '\n' + cleaned
+function updateShareUrl(code, themeName) {
+  const hash = serializeShareHash(code, themeName, DEFAULT_THEME)
+  window.history.replaceState(null, '', `#${hash}`)
 }
 
 function applyAnnotationBadges(annotations) {
@@ -227,14 +143,8 @@ function hidePopover() {
 }
 
 function saveAnnotation(nodeId, text) {
-  text = text.trim()
-  if (text) {
-    currentAnnotations.set(nodeId, text)
-  } else {
-    currentAnnotations.delete(nodeId)
-  }
-  editor.value = injectAnnotations(editor.value, currentAnnotations)
-  updateHash(editor.value, currentThemeName)
+  editor.value = updateDiagramAnnotation(editor.value, nodeId, text)
+  updateShareUrl(editor.value, currentThemeName)
   render()
   hidePopover()
 }
@@ -359,15 +269,13 @@ function render() {
     return
   }
 
-  const { diagramCode: codeAfterNotes, notes } = extractNotes(code)
+  const { diagramCode, notes, annotations } = parseDiagramSource(code)
   displayNotes(notes)
-
-  const { annotations, cleanCode } = extractAnnotations(codeAfterNotes)
   currentAnnotations = annotations
 
   try {
     if (renderMode === 'ascii') {
-      const ascii = renderMermaidASCII(cleanCode, { colorMode: 'none' })
+      const ascii = renderMermaidASCII(diagramCode, { colorMode: 'none' })
       const pre = document.createElement('pre')
       pre.className = 'ascii-output'
       pre.textContent = ascii
@@ -376,7 +284,7 @@ function render() {
       centerDiagram()
     } else {
       const theme = THEMES[currentThemeName]
-      const svg = renderMermaidSVG(cleanCode, { ...theme, transparent: true })
+      const svg = renderMermaidSVG(diagramCode, { ...theme, transparent: true })
       // Safe: renderMermaidSVG returns structured SVG from parsed Mermaid AST,
       // not raw user input. The library handles sanitization internally.
       const container = document.createElement('div')
@@ -403,7 +311,7 @@ editor.addEventListener('input', () => {
   clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => {
     render()
-    updateHash(editor.value, currentThemeName)
+    updateShareUrl(editor.value, currentThemeName)
   }, 300)
 })
 
@@ -449,11 +357,11 @@ themeSelect.addEventListener('change', () => {
   currentThemeName = themeSelect.value
   applyPageTheme(currentThemeName)
   render()
-  updateHash(editor.value, currentThemeName)
+  updateShareUrl(editor.value, currentThemeName)
 })
 
 shareBtn.addEventListener('click', () => {
-  updateHash(editor.value, currentThemeName)
+  updateShareUrl(editor.value, currentThemeName)
   navigator.clipboard.writeText(window.location.href).then(() => {
     shareBtn.textContent = 'Copied!'
     shareBtn.classList.add('copied')
@@ -464,24 +372,28 @@ shareBtn.addEventListener('click', () => {
   })
 })
 
-// Handle browser back/forward
-window.addEventListener('hashchange', () => {
-  const state = loadFromHash()
+function applyShareState(state) {
+  currentThemeName = state.theme
+  themeSelect.value = currentThemeName
+  applyPageTheme(currentThemeName)
+
   if (state.error) {
     editor.value = ''
     preview.replaceChildren()
+    displayNotes(null)
     errorEl.textContent = state.error
     errorEl.hidden = false
-  } else if (state.code) {
-    editor.value = state.code
-    errorEl.hidden = true
-    if (state.theme && THEMES[state.theme]) {
-      currentThemeName = state.theme
-      themeSelect.value = currentThemeName
-    }
-    applyPageTheme(currentThemeName)
-    render()
+    return
   }
+
+  editor.value = state.code
+  errorEl.hidden = true
+  render()
+}
+
+// Handle browser back/forward
+window.addEventListener('hashchange', () => {
+  applyShareState(readShareState())
 })
 
 // --- Panel Toggle / Resize ---
@@ -800,20 +712,4 @@ previewPane.addEventListener('touchend', (e) => {
 
 // --- Init ---
 
-const state = loadFromHash()
-if (state.error) {
-  editor.value = ''
-  errorEl.textContent = state.error
-  errorEl.hidden = false
-} else if (state.code) {
-  editor.value = state.code
-  if (state.theme && THEMES[state.theme]) {
-    currentThemeName = state.theme
-    themeSelect.value = currentThemeName
-  }
-} else {
-  editor.value = DEFAULT_DIAGRAM
-}
-
-applyPageTheme(currentThemeName)
-render()
+applyShareState(readShareState())

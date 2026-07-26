@@ -111,6 +111,7 @@ open "https://junyiacademy.github.io/mermaid/#c=<encoded>"
 
 ```bash
 npm install
+npm test
 npm run dev
 ```
 
