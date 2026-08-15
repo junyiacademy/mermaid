@@ -40,6 +40,17 @@ export function updateDiagramAnnotation(source, nodeId, text) {
 
 /**
  * @param {string} source
+ * @returns {string}
+ */
+export function createGitHubMarkdown(source) {
+  const { diagramCode, notes } = parseDiagramSource(source)
+  return [notes, diagramCode && `\`\`\`mermaid\n${diagramCode}\n\`\`\``]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+/**
+ * @param {string} source
  * @returns {DiagramSource}
  */
 export function parseDiagramSource(source) {

@@ -1,4 +1,4 @@
-# Mermaid Diagram Viewer
+# Mermaid Canvas
 
 A live Mermaid diagram editor and viewer powered by [beautiful-mermaid](https://github.com/lukilabs/beautiful-mermaid). Renders diagrams as beautiful SVGs with 15 built-in themes.
 
@@ -6,12 +6,12 @@ A live Mermaid diagram editor and viewer powered by [beautiful-mermaid](https://
 
 ## Features
 
-- Live preview as you type
+- Live preview as you type, preserving the last valid diagram when syntax is incomplete
 - **SVG and ASCII output** — toggle between beautiful SVG diagrams and Unicode ASCII art
-- **Infinite canvas** — drag to pan, scroll wheel to zoom (cursor-anchored)
+- **Infinite canvas** — drag or touch to pan, use cursor-anchored zoom, or fit the diagram to the canvas
 - 15 themes from beautiful-mermaid with adaptive light/dark UI
-- URL-based sharing — diagram is compressed and encoded in the URL hash
-- **Node annotations** — click any node to add a short comment; annotations persist in shared URLs
+- Validated URL sharing plus metadata-free GitHub Markdown export
+- **Node annotations** — click a node or focus it and press Enter/Space; annotations persist in shared URLs
 - **Notes panel** — embed text notes alongside diagrams using Mermaid comments
 - Resizable and collapsible editor pane
 - Mobile responsive
@@ -56,7 +56,7 @@ The viewer extracts the notes block, renders it as formatted text in a collapsib
 
 ## Node Annotations
 
-Click any node in the SVG preview to add a short annotation. Annotated nodes display an accent-colored dot badge and show the annotation text on hover.
+Click any node in the SVG preview to add a short annotation. Keyboard users can focus a node and press Enter or Space. Annotated nodes display an accent-colored dot badge and expose the annotation to assistive technology.
 
 Annotations are stored as Mermaid comments at the top of the source:
 
@@ -71,7 +71,7 @@ Annotations are stripped before rendering so they don't affect the diagram. They
 
 ## Sharing Diagrams
 
-The Mermaid source is zlib-compressed and base64url-encoded into the URL hash. Open a shared link and the diagram renders immediately.
+The Mermaid source is zlib-compressed and base64url-encoded into the URL hash. The diagram is validated before a link is copied, so syntax errors stay visible instead of producing a broken share. **Copy for GitHub** emits Notes as Markdown plus a Mermaid fenced block with viewer-only annotations removed.
 
 ### Generate a share URL programmatically
 

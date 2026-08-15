@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  createGitHubMarkdown,
   parseDiagramSource,
   updateDiagramAnnotation,
 } from '../src/diagram-source.js'
@@ -77,5 +78,27 @@ graph TD
 %% @end-notes
 graph TD
   A --> B`,
+  )
+})
+
+test('creates GitHub Markdown from notes and metadata-free diagram code', () => {
+  const source = `%% @ann A: Entry point
+%% @notes
+%% ## Context
+%% - Keep this as Markdown
+%% @end-notes
+
+graph TD
+  A[Start] --> B[End]`
+
+  assert.equal(
+    createGitHubMarkdown(source),
+    `## Context
+- Keep this as Markdown
+
+\`\`\`mermaid
+graph TD
+  A[Start] --> B[End]
+\`\`\``,
   )
 })

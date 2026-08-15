@@ -3,60 +3,78 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mermaid Diagram Viewer</title>
+  <meta name="theme-color" id="theme-color" content="#ffffff" />
+  <title>Mermaid Canvas</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to Editor</a>
   <div id="app">
-    <header>
-      <h1>Mermaid Diagram Viewer</h1>
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        <div>
+          <h1><span translate="no">Mermaid</span> Canvas</h1>
+          <p>Live Diagram Editor</p>
+        </div>
+      </div>
       <div class="controls">
-        <button id="render-mode-btn" class="mode-btn" title="Switch between SVG and ASCII output">SVG</button>
+        <button type="button" id="render-mode-btn" class="button-secondary mode-btn" title="Switch between SVG and ASCII output">SVG</button>
         <label for="theme-select">Theme</label>
-        <select id="theme-select"></select>
-        <button id="download-svg-btn">Download SVG</button>
-        <button id="copy-ascii-btn" hidden>Copy ASCII</button>
-        <button id="share-btn">Copy Share Link</button>
+        <select id="theme-select" title="Diagram theme"></select>
+        <button type="button" id="download-svg-btn" class="button-secondary">Download</button>
+        <button type="button" id="copy-ascii-btn" class="button-secondary" hidden>Copy ASCII</button>
+        <div class="share-actions">
+          <button type="button" id="copy-github-btn" class="button-secondary">Copy for GitHub</button>
+          <button type="button" id="share-btn">Copy Link</button>
+        </div>
       </div>
     </header>
-    <main>
+    <div id="status-toast" class="status-toast" role="status" aria-live="polite" hidden></div>
+    <main id="main-content" tabindex="-1">
       <div class="editor-panel" id="editor-panel">
         <div class="panel-header editor-mobile-header">
-          <button class="panel-toggle-btn" id="editor-mobile-toggle">
-            <span class="panel-toggle-icon">&#9660;</span>
+          <button type="button" class="panel-toggle-btn" id="editor-mobile-toggle" aria-controls="editor-body" aria-expanded="true">
+            <span class="panel-toggle-icon" aria-hidden="true">&#9660;</span>
             <span>Code</span>
           </button>
         </div>
         <div class="editor-body" id="editor-body">
-          <textarea id="editor" spellcheck="false" placeholder="Enter Mermaid syntax here..."></textarea>
+          <textarea id="editor" name="mermaid-code" aria-label="Mermaid code" autocomplete="off" spellcheck="false" placeholder="Enter Mermaid syntax here…"></textarea>
         </div>
-        <div class="editor-edge" id="editor-edge" title="Drag to resize, click to toggle">
-          <span class="editor-edge-icon">&#9666;</span>
+        <button type="button" class="editor-edge" id="editor-edge" aria-controls="editor-body" aria-expanded="true" aria-label="Collapse code editor" title="Drag to resize, click to toggle">
+          <span class="editor-edge-icon" aria-hidden="true">&#9666;</span>
           <span class="editor-edge-label">Code</span>
-        </div>
+        </button>
       </div>
       <div class="preview-container">
-        <div class="preview-pane" id="preview-pane">
+        <div class="preview-pane" id="preview-pane" role="region" aria-label="Diagram preview">
+          <div class="canvas-controls" role="group" aria-label="Diagram view controls">
+            <button type="button" id="zoom-out-btn" class="button-secondary" aria-label="Zoom out" title="Zoom out">&minus;</button>
+            <button type="button" id="fit-btn" class="button-secondary" title="Fit diagram to canvas">Fit</button>
+            <button type="button" id="zoom-in-btn" class="button-secondary" aria-label="Zoom in" title="Zoom in">+</button>
+          </div>
           <div id="preview"></div>
-          <div id="error" class="error" hidden></div>
-          <div id="annotation-popover" class="annotation-popover" hidden>
-            <div class="annotation-popover-header"></div>
-            <input type="text" id="annotation-input" maxlength="200" placeholder="Add annotation...">
+          <div id="error" class="error" role="alert" hidden></div>
+          <div id="annotation-popover" class="annotation-popover" role="dialog" aria-labelledby="annotation-heading" hidden>
+            <div id="annotation-heading" class="annotation-popover-header"></div>
+            <input type="text" id="annotation-input" name="annotation" aria-label="Annotation" autocomplete="off" maxlength="200" placeholder="Add annotation…">
             <div class="annotation-popover-actions">
-              <button id="annotation-save">Save</button>
-              <button id="annotation-delete">Delete</button>
+              <button type="button" id="annotation-save">Save</button>
+              <button type="button" id="annotation-delete">Delete</button>
+              <button type="button" id="annotation-cancel" class="button-secondary">Cancel</button>
             </div>
           </div>
-          <div id="annotation-tooltip" class="annotation-tooltip" hidden></div>
+          <div id="annotation-tooltip" class="annotation-tooltip" role="tooltip" hidden></div>
         </div>
         <div class="notes-panel" id="notes-panel" hidden>
-          <div class="notes-edge" id="notes-edge" title="Drag to resize, click to toggle">
-            <span class="notes-edge-icon">&#9650;</span>
+          <button type="button" class="notes-edge" id="notes-edge" aria-controls="notes-content" aria-expanded="true" aria-label="Collapse notes" title="Drag to resize, click to toggle">
+            <span class="notes-edge-icon" aria-hidden="true">&#9650;</span>
             <span class="notes-edge-label">Notes</span>
-          </div>
+          </button>
           <div class="panel-header notes-mobile-header">
-            <button class="panel-toggle-btn" id="notes-mobile-toggle">
-              <span class="panel-toggle-icon">&#9660;</span>
+            <button type="button" class="panel-toggle-btn" id="notes-mobile-toggle" aria-controls="notes-content" aria-expanded="true">
+              <span class="panel-toggle-icon" aria-hidden="true">&#9660;</span>
               <span>Notes</span>
             </button>
           </div>
